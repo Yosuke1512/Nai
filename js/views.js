@@ -98,6 +98,7 @@ export function renderDetail() {
     el.innerHTML = '';
     return;
   }
+  el.hidden = false;
   const groups = new Map();
   for (const p of q.points) {
     if (!groups.has(p.scale)) groups.set(p.scale, []);
