@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>なゐ（Nai）地震モニター</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="title">
+      <h1>なゐ <span class="brand-sub">Nai ・ 地震モニター</span></h1>
+      <span id="conn" class="conn" data-state="connecting"><span class="dot"></span><span id="conn-text">接続中…</span></span>
+    </div>
+    <div class="top-meta" id="conn-meta"></div>
+    <div class="top-controls">
+      <label class="ctl">データ源
+        <select id="source">
+          <option value="prod">本番</option>
+          <option value="sandbox">サンドボックス（テスト配信）</option>
+        </select>
+      </label>
+      <label class="ctl">通知する震度
+        <select id="notify-scale">
+          <option value="10">1以上</option>
+          <option value="20">2以上</option>
+          <option value="30">3以上</option>
+          <option value="40">4以上</option>
+          <option value="45">5弱以上</option>
+          <option value="55">6弱以上</option>
+        </select>
+      </label>
+      <button id="notify-btn" class="btn" aria-pressed="false">通知オフ</button>
+      <button id="theme-btn" class="btn">表示: 自動</button>
+    </div>
+  </header>
+
+  <div id="alerts">
+    <div id="eew" class="banner critical" hidden></div>
+    <div id="tsunami" class="banner critical" hidden></div>
+    <div id="sandbox-note" class="banner info" hidden>
+      <span class="banner-icon" aria-hidden="true">ℹ</span>
+      <div>
+        <div class="banner-title">サンドボックス表示中</div>
+        <div class="banner-body">2023年4〜10月の情報を約30秒ごとに再配信しています。期間の絞り込みは、最後に配信された地震の時刻を基準にします。</div>
+      </div>
+    </div>
+  </div>
+
+  <section class="filters" aria-label="絞り込み">
+    <div class="seg" role="radiogroup" aria-label="期間" id="period">
+      <button type="button" role="radio" data-v="24h">24時間</button>
+      <button type="button" role="radio" data-v="7d">7日</button>
+      <button type="button" role="radio" data-v="30d">30日</button>
+      <button type="button" role="radio" data-v="all">全期間</button>
+    </div>
+    <label class="ctl">規模
+      <input type="range" id="min-mag" min="0" max="7" step="0.5">
+      <output id="min-mag-out" for="min-mag"></output>
+    </label>
+    <label class="ctl">最大震度
+      <select id="min-scale">
+        <option value="0">すべて</option>
+        <option value="10">1以上</option>
+        <option value="20">2以上</option>
+        <option value="30">3以上</option>
+        <option value="40">4以上</option>
+        <option value="45">5弱以上</option>
+        <option value="50">5強以上</option>
+        <option value="55">6弱以上</option>
+      </select>
+    </label>
+    <label class="ctl grow">震源地
+      <input type="search" id="region" list="region-list" placeholder="例: 能登、茨城" autocomplete="off">
+    </label>
+    <datalist id="region-list"></datalist>
+    <label class="ctl check"><input type="checkbox" id="foreign"> 遠地地震を含む</label>
+    <button type="button" id="window-chip" class="chip" hidden></button>
+  </section>
+
+  <section class="kpis" aria-label="概要">
+    <div class="kpi">
+      <div class="kpi-label">地震の数</div>
+      <div class="kpi-value" id="kpi-count">–</div>
+      <div class="kpi-sub" id="kpi-count-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label" id="kpi-elapsed-label">最新の地震から</div>
+      <div class="kpi-value" id="kpi-elapsed">–</div>
+      <div class="kpi-sub" id="kpi-elapsed-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最大マグニチュード</div>
+      <div class="kpi-value" id="kpi-mag">–</div>
+      <div class="kpi-sub" id="kpi-mag-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">最大震度</div>
+      <div class="kpi-value" id="kpi-scale">–</div>
+      <div class="kpi-sub" id="kpi-scale-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">活動が活発な地域（直近24時間）</div>
+      <div class="kpi-value" id="kpi-active">–</div>
+      <div class="kpi-sub" id="kpi-active-sub"></div>
+    </div>
+  </section>
+
+  <section class="main">
+    <div class="card map-card"><div id="map"></div></div>
+    <div class="card list-card">
+      <div class="card-head"><h2>地震一覧</h2><span class="muted" id="list-count"></span></div>
+      <div id="detail" hidden></div>
+      <div id="list" class="list"></div>
+      <div class="list-foot">
+        <span id="loaded-meta" class="muted"></span>
+        <button type="button" id="more-btn" class="btn small">さらに過去を読み込む</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="charts">
+    <div class="card chart-card" id="card-timeline">
+      <div class="card-head">
+        <h2>発生数の推移</h2><span class="muted" id="timeline-sub"></span>
+        <button type="button" class="btn small table-btn" data-card="card-timeline" aria-pressed="false">表</button>
+      </div>
+      <div class="chart-box"><canvas id="timeline" aria-label="発生数の推移"></canvas><div class="chart-empty" hidden>データがありません</div></div>
+      <div class="table-box"></div>
+      <p class="hint">バーをクリックすると、その時間帯に絞り込めます（もう一度クリックで解除）</p>
+    </div>
+    <div class="card chart-card" id="card-rank">
+      <div class="card-head"><h2>震源地ランキング</h2><span class="muted">上位10地域</span></div>
+      <div id="rank" class="rank"></div>
+      <p class="hint" id="rank-hint"></p>
+    </div>
+    <div class="card chart-card" id="card-scatter">
+      <div class="card-head"><h2>マグニチュードと深さ</h2></div>
+      <div class="chart-box"><canvas id="scatter" aria-label="マグニチュードと深さの散布図"></canvas><div class="chart-empty" hidden>データがありません</div></div>
+      <p class="hint">点をクリックすると、その地震を選択します。数値は地震一覧で確認できます</p>
+    </div>
+    <div class="card chart-card" id="card-gr">
+      <div class="card-head">
+        <h2>規模別の頻度（グーテンベルク・リヒター則）</h2>
+        <button type="button" class="btn small table-btn" data-card="card-gr" aria-pressed="false">表</button>
+      </div>
+      <div class="gr-stat" id="gr-stat"></div>
+      <div class="chart-box"><canvas id="gr" aria-label="マグニチュードごとの累積回数"></canvas><div class="chart-empty" hidden>データがありません</div></div>
+      <div class="table-box"></div>
+      <p class="hint">データは震度1以上を観測した地震（有感地震）だけなので、b値は参考値です。遠地地震は含めていません</p>
+    </div>
+  </section>
+
+  <footer>
+    地震情報: <a href="https://www.p2pquake.net/" target="_blank" rel="noopener">P2P地震情報</a>（気象庁の発表をもとに配信） ・
+    地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> ・
+    緊急地震速報の表示は参考情報です。防災には公式の情報を使ってください
+  </footer>
+</div>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
